@@ -1,5 +1,7 @@
 # EvaporateJS on two Fargate tasks
 
+**[Watch the before-and-after comparison](https://andrewyi.xyz/nr-fargate-lb-sign-research/#before)**. The recorded MinIO run uses two processes with separate temporary credentials and the same bucket permissions. [Videos and storage receipts](./recordings/minio/README.md)
+
 This Vue app runs stock `evaporate@2.1.4` against the same 36 MiB synthetic file in two configurations. It tests the credential mismatch described in [EvaporateJS issue 468](https://github.com/TTLabs/EvaporateJS/issues/468).
 
 | Scenario | Browser configuration | Signer | Expected result |
