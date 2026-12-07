@@ -1,12 +1,15 @@
 import { createApp, h, reactive } from 'vue';
-import { fixtureFile } from '../fixture.js';
+import { fixtureFile, PART_COUNT } from '../fixture.js';
 
 export function mount({ name, scenarios, upload, allowCancel = false }) {
   const requested = new URLSearchParams(location.search).get('scenario');
   const scenario = Object.hasOwn(scenarios, requested) ? requested : Object.keys(scenarios)[0];
-  const proof = reactive({ key: '', requestId: '', events: [], promiseOutcome: null });
+  const environment = ['Local HTTP fixture', 'Local MinIO'].includes(window.proofEnvironment)
+    ? window.proofEnvironment : 'Fargate signing research';
+  const service = { 'Local HTTP fixture': 'Local HTTP fixture', 'Local MinIO': 'MinIO' }[environment] ?? 'S3';
+  const proof = reactive({ key: '', requestId: '', configTask: null, events: [], promiseOutcome: null });
   window.proof = proof;
-  const state = reactive({ status: 'idle', progress: 0, message: '', canCancel: false });
+  const state = reactive({ status: 'idle', accepted: new Set(), message: '', canCancel: false });
   let cancelUpload;
   let cancellation;
   async function cancel() {
@@ -17,8 +20,8 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
   }
   async function start() {
     if (state.status === 'uploading') return;
-    Object.assign(proof, { key: '', requestId: '', events: [], promiseOutcome: null });
-    Object.assign(state, { status: 'uploading', progress: 0, message: '', canCancel: false });
+    Object.assign(proof, { key: '', requestId: '', configTask: null, events: [], promiseOutcome: null });
+    Object.assign(state, { status: 'uploading', accepted: new Set(), message: '', canCancel: false });
     cancellation = null;
     try {
       const endpoint = '/a/' + name.toLowerCase() + '/api/' + scenario;
@@ -26,18 +29,18 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
         headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!response.ok) throw Error('Config failed');
       const config = await response.json();
+      proof.configTask = response.headers.get('X-Proof-Task');
       proof.key = config.key;
       proof.requestId = config.requestId;
       await upload({ config, scenario, file: fixtureFile(), proof,
-        progress: ratio => { state.progress = Math.round(ratio * 100); },
+        accepted(part) { state.accepted.add(part); },
         signed(task, partNumbers) { proof.events.push({ type: 'signed', task, partNumbers }); },
-        failure(code, partNumber, task) {
-          proof.events.push({ type: 's3-error', code, partNumber, task });
-          state.message = 'S3 returned ' + code + ' for part ' + partNumber + ' signed by task ' + task + '.';
+        failure(code, partNumber, task, status) {
+          proof.events.push({ type: 's3-error', code, partNumber, task, status });
+          state.message = service + ' rejected part ' + partNumber + ' (HTTP ' + status + ', ' + code + ').';
         },
         ready(fn) { cancelUpload = fn; state.canCancel = allowCancel; },
       });
-      state.progress = 100;
       state.status = 'complete';
     } catch {
       if (cancellation) {
@@ -58,9 +61,21 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
     }
     const signedParts = [...assignments].map(([task, numbers]) =>
       'Task ' + task + ' · ' + [...numbers].sort((a, b) => a - b).join(', '));
+    const signer = proof.events.findLast(e => e.type === 'signed' && e.partNumbers.includes(PART_COUNT))?.task;
+    const compared = proof.configTask && signer;
+    const mismatch = compared && proof.configTask !== signer;
+    const progress = Math.round(100 * state.accepted.size / PART_COUNT);
     return h('main', [
-      h('header', [h('p', { class: 'project' }, 'Fargate signing research'), h('h1', name + ' upload'),
+      h('header', [h('p', { class: 'project' }, environment), h('h1', name + ' upload'),
         h('p', scenarios[scenario].description)]),
+      h('section', { class: ['routing', { mismatch }], 'aria-label': 'Load balancer routing' }, [
+        h('h2', { 'data-testid': 'routing' }, compared
+          ? (mismatch ? 'Load balancer credential mismatch' : 'Credentials match for part 6')
+          : 'Load balancer credential check'),
+        h('p', { 'data-testid': 'credentials' }, 'Browser credentials: ' + (proof.configTask ? 'task ' + proof.configTask : '—') +
+          ' · Part 6 signer: ' + (signer ? 'task ' + signer : '—')),
+        state.message && h('p', { role: 'status' }, state.message),
+      ]),
       h('label', { for: 'scenario' }, 'Scenario'),
       h('select', { id: 'scenario', value: scenario, disabled: state.status === 'uploading',
         onChange: e => { location.search = new URLSearchParams({ scenario: e.target.value }); } },
@@ -70,12 +85,11 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
         disabled: state.status === 'uploading' }, 'Upload fixture'),
         allowCancel && h('button', { 'data-testid': 'cancel', class: 'secondary', onClick: cancel,
           disabled: !state.canCancel }, 'Cancel')]),
-      h('div', { class: 'row' }, [h('label', { for: 'progress' }, 'Progress'), h('span', state.progress + '%')]),
-      h('progress', { id: 'progress', 'data-testid': 'progress', max: 100, value: state.progress }),
+      h('div', { class: 'row' }, [h('label', { for: 'progress' }, 'Parts accepted'), h('span', state.accepted.size + ' of ' + PART_COUNT + ' · ' + progress + '%')]),
+      h('progress', { id: 'progress', 'data-testid': 'progress', max: 100, value: progress }),
       h('dl', [h('dt', 'Status'), h('dd', { 'data-testid': 'status', 'aria-live': 'polite' }, state.status),
         h('dt', 'Signed parts'), h('dd', { 'data-testid': 'tasks' }, signedParts.join(' / ') || '—'),
         h('dt', 'Object key'), h('dd', { 'data-testid': 'key' }, proof.key || '—')]),
-      state.message && h('p', { role: 'status' }, state.message),
     ]);
   }; } }).mount('#app');
 }

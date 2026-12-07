@@ -5,11 +5,11 @@ This Vue app runs stock `evaporate@2.1.4` against the same 36 MiB synthetic file
 | Scenario | Browser configuration | Signer | Expected result |
 | --- | --- | --- | --- |
 | `control` | Task A | A for every request | S3 completes the upload. |
-| `cross` | Task A | B for part 1, A for other requests | The signer returns a signature. S3 rejects part 1. |
+| `cross` (default) | Task A | A for parts 1–5, B for part 6 | The signer returns a signature. S3 is expected to reject part 6. |
 
-Stock Evaporate constructs the S3 Authorization header from the access key ID received during setup. Its custom authorization callback sends the canonical request to the chosen task. In the cross-task case, the header identifies task A’s temporary credentials while the part signature comes from task B’s secret. Both tasks share the same IAM role and obtain separate sessions.
+Stock Evaporate constructs the S3 Authorization header from the access key ID received during setup. The demo deliberately routes signing requests to specific tasks so the load balancer switch is repeatable. On part 6 of the cross-task run, the header still identifies task A’s temporary credentials while the signature comes from task B’s secret. Both deployed tasks share the same IAM role and obtain separate sessions.
 
-The page shows the task that signed each part and displays the error code returned by S3. After observing the first rejected cross-task PUT, it calls Evaporate’s public cancellation method to stop its retry loop and abort the multipart upload. The test runner independently matches the signer response to the signature on the S3 PUT. [Commercial AWS recordings and results](./recordings/README.md)
+The page compares the task headers on the configuration and signing responses. It counts accepted PUTs and displays the HTTP status and XML error code on rejection. After a cross-task rejection it cancels Evaporate’s retry loop and aborts the multipart upload. The test runner independently matches each PUT signature with its signer response. [Local HTTP fixture videos](./recordings/local/README.md) · [Commercial AWS recordings and results](./recordings/README.md)
 
 ## Run the local tests
 
@@ -24,6 +24,6 @@ npm run test:browser
 
 ## Run in the proof stack
 
-Build with `npm run build` and start with `npm start`. Each task needs `TASK_ID` (`A` or `B`), `S3_BUCKET`, `AWS_REGION` and `RUN_ID`. The default port is 3000 and `GET /healthz` is the load balancer health check. Both tasks use a private bucket, temporary task-role credentials and the deployment’s internal ALB. Open `/a/evaporate/?scenario=control` or `/a/evaporate/?scenario=cross` and click **Upload fixture**. [Deployment and teardown](https://github.com/AndrewHYi/nr-fargate-lb-sign-research)
+Build with `npm run build` and start with `npm start`. Each task needs `TASK_ID` (`A` or `B`), `S3_BUCKET`, `AWS_REGION` and `RUN_ID`. The default port is 3000 and `GET /healthz` is the load balancer health check. Both tasks use a private bucket, temporary task-role credentials and the deployment’s internal ALB. Open `/a/evaporate/` and click **Upload fixture** for the mixed-task run. Select **Stay on task A** for the control. [Deployment and teardown](https://github.com/AndrewHYi/nr-fargate-lb-sign-research)
 
 Each config response grants a temporary proof session for a server-generated object key under `runs/<run>/<scenario>/<uuid>/fixture.bin`. The signer reconstructs the canonical request for that key, the regional S3 host, a fresh timestamp, the configured session token and an allowed multipart operation. It checks each part’s expected Content-MD5 and verifies completion against S3’s part list. The browser needs the temporary access key ID and session token for stock Evaporate. Secret access keys stay on the tasks. Request bodies, signatures and credentials are excluded from application logs and recordings.

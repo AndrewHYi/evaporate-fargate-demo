@@ -15,7 +15,8 @@ test('only an authorized fixture canonical request can receive a signature', asy
     credentials: async () => ({ accessKeyId: 'local-A', secretAccessKey: 'test-a', sessionToken: 'token-a' }),
     now: () => Date.parse('2026-04-21T13:00:00Z') });
   const req = { request: { headers: {} }, response, scenario: 'control' };
-  const { key, ...publicConfig } = await route({ ...req, action: 'config' });
+  const { key, ...publicConfig } = await route({ ...req, action: 'config', body: { s3Origin: 'http://unused.localhost' } });
+  assert.equal(publicConfig.s3Origin, 'https://proof-bucket.s3.us-east-1.amazonaws.com');
   assert.ok(!Object.hasOwn(publicConfig, 'secretAccessKey'));
   req.request.headers.cookie = response['Set-Cookie'].split(';')[0];
   const original = ['POST', '/' + key, 'uploads=',
