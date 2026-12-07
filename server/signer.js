@@ -27,7 +27,8 @@ function proofOperation(method, query) {
 
 export function signerRoutes({ s3, config, sessions, credentials, now = Date.now }) {
   const { region, bucket, task } = config;
-  const host = bucket + '.s3.' + region + '.amazonaws.com';
+  const s3Origin = config.s3Origin ?? 'https://' + bucket + '.s3.' + region + '.amazonaws.com';
+  const host = new URL(s3Origin).host;
   return async ({ scenario, action, body, request, response }) => {
     if (action === 'config') {
       forbidden(task === 'A');
@@ -35,7 +36,7 @@ export function signerRoutes({ s3, config, sessions, credentials, now = Date.now
       requireCondition(typeof cred.sessionToken === 'string' && cred.sessionToken.length > 0, 503,
         'Temporary role credentials required');
       const issued = await sessions.issue(scenario, response, { tokenDigest: digest(cred.sessionToken) });
-      return { ...issued, region, bucket, s3Origin: 'https://' + host,
+      return { ...issued, region, bucket, s3Origin,
         accessKeyId: cred.accessKeyId, sessionToken: cred.sessionToken };
     }
     requireCondition(action === 'sign', 404);
@@ -47,7 +48,7 @@ export function signerRoutes({ s3, config, sessions, credentials, now = Date.now
     const [method, path, query, ...rest] = canonical.split('\n');
     forbidden(path === '/' + session.key);
     const op = proofOperation(method, query);
-    forbidden(task === (scenario === 'cross' && op.part === 1 ? 'B' : 'A'));
+    forbidden(task === (scenario === 'cross' && op.part === PART_COUNT ? 'B' : 'A'));
     const tokenLine = rest.find(value => value.startsWith('x-amz-security-token:'));
     const token = tokenLine?.slice('x-amz-security-token:'.length);
     forbidden(token && digest(token) === session.tokenDigest);

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright';
 import { fixturePart, PART_COUNT, PART_SIZE } from '../fixture.js';
@@ -10,12 +12,15 @@ import { sessions } from '../server/sessions.js';
 import { signerRoutes } from '../server/signer.js';
 import { storage } from './storage.js';
 
+const record = process.env.RECORD_LOCAL === '1';
+const viewport = { width: 1080, height: 800 };
 for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium and local S3 fixture: ' + scenario, async t => {
   const s3 = storage();
   const servers = {};
   const issued = new Map();
   const operations = [];
-  const config = { demo: 'evaporate', run: 'local', bucket: 'proof-bucket', region: 'us-east-1' };
+  const config = { demo: 'evaporate', run: 'local', bucket: 'proof-bucket', region: 'us-east-1',
+    s3Origin: 'http://proof-bucket.s3.localhost' };
   for (const task of ['A', 'B']) {
     const options = { ...config, task };
     const sign = signerRoutes({ s3, config: options, sessions: sessions(s3, options),
@@ -37,13 +42,14 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   const origin = 'http://127.0.0.1:' + gateway.address().port;
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport });
+  await page.addInitScript(() => { window.proofEnvironment = 'Local HTTP fixture'; });
   const errorMessages = [];
   page.on('pageerror', err => errorMessages.push(err.name));
   const md5 = data => createHash('md5').update(data).digest('hex');
   let completed = false;
   let routeError;
-  await page.route('https://proof-bucket.s3.us-east-1.amazonaws.com/**', async route => {
+  await page.route(config.s3Origin + '/**', async route => {
     try {
       const request = route.request();
       const url = new URL(request.url());
@@ -77,20 +83,30 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
       assert.equal(method, 'PUT');
       const partNumber = Number(url.searchParams.get('partNumber'));
       operations.push('part-' + partNumber + '-' + signer);
-      if (signer === 'B') {
-        return fulfill('<Error><Code>SignatureDoesNotMatch</Code><Message>Local fixture mismatch</Message></Error>', 403);
-      }
       const etag = md5(fixturePart(partNumber));
       assert.equal(headers['content-md5'], Buffer.from(etag, 'hex').toString('base64'));
       const buffer = request.postDataBuffer();
       assert.equal(buffer.length, PART_SIZE);
       assert.equal(md5(buffer), etag);
+      if (signer === 'B') {
+        return fulfill('<Error><Code>SignatureDoesNotMatch</Code><Message>Local fixture mismatch</Message></Error>', 403);
+      }
       const ETag = '"' + etag + '"';
       upload.parts.push({ ETag, PartNumber: partNumber, Size: PART_SIZE });
       return fulfill('', 200, { ETag });
     } catch (error) { routeError = error; return route.abort(); }
   });
-  await page.goto(origin + '/a/evaporate/?scenario=' + scenario);
+  await page.goto(origin + '/a/evaporate/' + (scenario === 'control' ? '?scenario=control' : ''));
+  await page.getByText('Local HTTP fixture', { exact: true }).waitFor();
+  assert.equal(await page.locator('#scenario').inputValue(), scenario);
+  let capture;
+  if (record) {
+    const dir = await mkdtemp('recordings/local/.capture-');
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    capture = join(dir, scenario + '.webm');
+    await page.screencast.start({ path: capture, size: viewport });
+    await page.waitForTimeout(1500);
+  }
   await page.getByTestId('start').click();
   try { await page.waitForFunction(() => ['failed','complete'].includes(document.querySelector('[data-testid=status]').textContent),
     undefined, { timeout: 20_000 }); }
@@ -103,10 +119,21 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   assert.equal(result.status, completed ? 'complete' : 'failed');
   assert.equal(result.outcome, completed ? 'resolved' : 'rejected');
   assert.equal(s3.uploads.size, 0);
-  if (completed) {
-    assert.deepEqual(operations, ['start', ...Array.from({ length: PART_COUNT }, (_, i) => 'part-' + (i + 1) + '-A'), 'complete']);
-  } else {
-    assert.ok(operations.includes('part-1-B') && operations.includes('abort'));
-    assert.ok(result.events.some(e => e.type === 's3-error' && e.code === 'SignatureDoesNotMatch' && e.task === 'B'));
+  const lastSigner = completed ? 'A' : 'B';
+  const firstParts = Array.from({ length: PART_COUNT - 1 }, (_, i) => 'part-' + (i + 1) + '-A');
+  assert.deepEqual(operations, ['start', ...firstParts, 'part-' + PART_COUNT + '-' + lastSigner, completed ? 'complete' : 'abort']);
+  assert.equal(await page.getByTestId('progress').getAttribute('value'), completed ? '100' : '83');
+  assert.equal(await page.getByTestId('credentials').textContent(), 'Browser credentials: task A · Part 6 signer: task ' + lastSigner);
+  assert.equal(await page.getByTestId('routing').textContent(),
+    completed ? 'Credentials match for part 6' : 'Load balancer credential mismatch');
+  if (!completed) {
+    assert.ok(result.events.some(e => e.type === 's3-error' && e.partNumber === PART_COUNT &&
+      e.code === 'SignatureDoesNotMatch' && e.status === 403 && e.task === 'B'));
+    assert.match(await page.getByRole('status').textContent(), /Local HTTP fixture rejected part 6 \(HTTP 403, SignatureDoesNotMatch\)/);
+  }
+  if (record) {
+    await page.waitForTimeout(2000);
+    await page.screencast.stop();
+    await rename(capture, join('recordings/local', scenario + '.webm'));
   }
 });
