@@ -1,0 +1,73 @@
+{
+  "environment": "Local MinIO",
+  "storageRelease": "RELEASE.2025-09-07T16-13-09Z",
+  "checksumCompatibility": "Signed query SHA-256 copied to the request header for MinIO",
+  "run": "local-ad3c225864b1b4eb",
+  "provenance": {
+    "parent": {
+      "commit": "dcbfca6b3120005a94d4cabc152aff2a5a85b88e",
+      "dirty": false
+    },
+    "evaporate": {
+      "commit": "4f88bb9b0a4f0ef69553ca260938e06a0d700c6c",
+      "dirty": false,
+      "browserBundleSha256": "a664c631c41fdf3891f17b7477f04865c9eda3e6b70dc3c59659e6416aa3426e"
+    },
+    "sublimate": {
+      "commit": "54c1d53d703c8dd3c17a1f3a6c3de0c2793a7d75",
+      "dirty": false,
+      "browserBundleSha256": "d3ef885dae1907b58b079cb6f24f55a3a55a7e3d23945ea0c98b04cbaca23f59"
+    },
+    "library": {
+      "commit": "1b8370246e51710f939a0e1dc07445c33d14e123",
+      "dirty": false
+    }
+  },
+  "distinctTemporarySessions": true,
+  "scenario": "control",
+  "outcome": "complete",
+  "uploadPromise": "resolved",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 2,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 3,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 4,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 5,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 6,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "configurationTask": "A",
+  "downloadedBytes": 37748736,
+  "downloadedSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a",
+  "fixtureSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a",
+  "remainingMultipartUploads": 0
+}
