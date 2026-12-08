@@ -152,6 +152,10 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   assert.ok(apiResponses.every(row => typeof row.requestId === 'string' && /^[a-f0-9-]{36}$/.test(row.requestId)));
   assert.equal(new Set(apiResponses.map(row => row.requestId)).size, apiResponses.length);
   assert.deepEqual(rows.filter(row => row.requestId), apiResponses);
+  const ids = page.locator('.request-id');
+  assert.equal(await ids.count(), apiResponses.length);
+  await ids.first().getByText('Request ID').click();
+  assert.equal(await ids.first().locator('code').innerText(), apiResponses[0].requestId);
   assert.ok(rows.some(row => row.action === 'Config response' && row.task === 'A' && row.status === 200));
   assert.ok(rows.some(row => row.action === 'S3 initiate response' && row.task === 'A' && row.status === 200));
   const puts = rows.filter(row => row.action === 'S3 PUT response');

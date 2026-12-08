@@ -113,6 +113,9 @@ const DeveloperTrace = {
             row.task && h('span', 'Task ' + row.task), row.part && h('span', 'Part ' + row.part),
             row.status && h('span', { class: ['trace-status', { 'http-error': row.status >= 400 }] }, 'HTTP ' + row.status),
             row.code && h('code', row.code),
+            row.requestId && h('details', { class: 'request-id' }, [
+              h('summary', 'Request ID'), h('code', row.requestId),
+            ]),
           ]),
         ]))),
       ])]) : h('p', { class: 'trace-empty' }, 'Start an upload to see its events.'),
