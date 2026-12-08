@@ -1,7 +1,13 @@
 :root { color-scheme: light; font: 17px/1.55 'Source Sans 3', system-ui, sans-serif; color: #162b32; background: #ecf1ee; }
 * { box-sizing:border-box }
 body { margin:0 }
-main { width:min(100% - 2rem, 46rem); margin:clamp(1rem,3vh,2rem) auto; background:#fff; padding:clamp(1rem,3vw,2rem); border-top:.4rem solid #16605c }
+.demo-nav { width: min(100% - 2rem, 46rem); margin: .65rem auto 0; display: flex; flex-wrap: wrap;
+  align-items: center; gap: .25rem 1rem; }
+.demo-nav a { display: inline-block; padding: .4rem 0; color: #21544e; font-weight: 650; font-size: .86rem;
+  text-decoration-thickness: 1px; text-underline-offset: .22em; }
+.demo-nav a[aria-current="page"] { color: #162b32; text-decoration-thickness: 3px; }
+.demo-nav a:last-child { margin-inline-start: auto; }
+main { width:min(100% - 2rem, 46rem); margin:.35rem auto clamp(1rem,3vh,2rem); background:#fff; padding:clamp(1rem,3vw,2rem); border-top:.4rem solid #16605c }
 h1 { font-size:clamp(2.2rem,6vw,3rem); letter-spacing:-.045em; line-height:1.05; margin:.3rem 0 .6rem }
 p { margin:.5rem 0 1rem }
 .project { margin:0; color:#35625e; font-weight:650 }
@@ -63,6 +69,7 @@ dd { margin:0; font-family:ui-monospace,monospace; font-size:.92rem; overflow-wr
 .trace-status { color: #12584a; font-weight: 650; }
 .trace-status.http-error, .trace-details > code { color: #962b1b; }
 @media (min-width: 56rem) {
+  .demo-nav { width: min(100% - 2rem, 76rem); }
   main { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 0 clamp(1.1rem, 2.5vw, 2.2rem);
     width: min(100% - 2rem, 76rem); padding: clamp(1.3rem, 2.4vw, 2rem); align-items: start; }
   .upload-inspector { margin: 0; border: 0; border-inline-start: 1px solid #c6d5cf; padding: .3rem 0 0 clamp(1rem, 2vw, 1.7rem); }
