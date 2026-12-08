@@ -13,6 +13,14 @@ Stock Evaporate constructs the S3 Authorization header from the access key ID re
 
 The page compares the task headers on the configuration and signing responses. It counts accepted PUTs and displays the HTTP status and XML error code on rejection. After a cross-task rejection it cancels Evaporate’s retry loop and aborts the multipart upload. The test runner independently matches each PUT signature with its signer response. [Local HTTP fixture videos](./recordings/local/README.md) · [Commercial AWS recordings and results](./recordings/README.md)
 
+## Inspect an upload
+
+Select a tile under **Fixture bytes** to inspect the start of that part. The 32 × 8 image uses one grayscale pixel per byte from the first 256 bytes. The hex row shows the first 16 bytes and their starting offset. The preview and uploader read the same browser File.
+
+Click **Upload fixture** to start a fresh **Developer trace**. Elapsed times begin at the click. Follow the task that returned each signature, the S3 PUT status for each part, and the upload promise outcome. In the cross-task scenario, look for the part 6 signature from B, S3’s rejection and the subsequent multipart abort.
+
+Filter the browser console for `[upload trace]` to see the same events with the demo, scenario and page-local run number. Inspect `window.proof.trace` for the current run. Each API response row with a `requestId` can be matched to the Fargate task’s `upload-api` event in CloudWatch Logs. Direct S3 PUT rows identify the signer, part, HTTP status and recognized S3 error code.
+
 ## Run the local tests
 
 Use Node 22 or newer. The browser test starts both HTTP signers, runs the bundled stock library in Chromium and uses a local S3 fixture. It checks all six part bodies, completion, the mixed-task rejection and abort. It uses invented credentials and runs offline after installation.

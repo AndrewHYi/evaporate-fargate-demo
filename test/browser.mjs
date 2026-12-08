@@ -43,7 +43,25 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
-  await page.addInitScript(() => { window.proofEnvironment = 'Local HTTP fixture'; });
+  const consoleRows = [];
+  page.on('console', msg => {
+    if (msg.type() === 'info' && msg.text().startsWith('[upload trace]')) consoleRows.push(msg.args()[1].jsonValue());
+  });
+  await page.addInitScript(() => {
+    window.proofEnvironment = 'Local HTTP fixture';
+    const slice = File.prototype.slice;
+    let fixture;
+    window.fixtureSlices = { sameFile: true, preview: 0, upload: 0 };
+    File.prototype.slice = function(start, end, ...args) {
+      if (this.name === 'fixture.bin') {
+        fixture ??= this;
+        if (this !== fixture) window.fixtureSlices.sameFile = false;
+        if (end - start === 256) window.fixtureSlices.preview++;
+        if (end - start >= 1024 * 1024) window.fixtureSlices.upload++;
+      }
+      return slice.call(this, start, end, ...args);
+    };
+  });
   const errorMessages = [];
   page.on('pageerror', err => errorMessages.push(err.name));
   const md5 = data => createHash('md5').update(data).digest('hex');
@@ -120,6 +138,32 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   assert.equal(result.outcome, completed ? 'resolved' : 'rejected');
   assert.equal(s3.uploads.size, 0);
   const lastSigner = completed ? 'A' : 'B';
+  const rows = await page.evaluate(() => window.proof.trace);
+  const eventsTable = page.getByRole('table', { name: 'Upload events' });
+  assert.deepEqual(await eventsTable.locator('tbody tr td:nth-child(2)').allTextContents(), rows.map(row => row.action));
+  assert.deepEqual(await Promise.all(consoleRows), rows.map(row => ({ demo: 'Evaporate', scenario, ...row })));
+  assert.ok(rows.every((row, i) => row.run === 1 && (!i || rows[i - 1].elapsedMs <= row.elapsedMs)));
+  const slices = await page.evaluate(() => window.fixtureSlices);
+  assert.equal(slices.sameFile, true);
+  assert.equal(slices.preview, 6);
+  assert.ok(slices.upload > 0);
+  assert.doesNotMatch(JSON.stringify(rows), /https?:|runs\/|AWS4-|X-Amz-|test-only|token-[AB]|local-[AB]|test-upload|Local fixture mismatch/i);
+  const apiResponses = rows.filter(row => row.action === 'Config response' || /^Sign .+ response$/.test(row.action));
+  assert.ok(apiResponses.every(row => typeof row.requestId === 'string' && /^[a-f0-9-]{36}$/.test(row.requestId)));
+  assert.equal(new Set(apiResponses.map(row => row.requestId)).size, apiResponses.length);
+  assert.deepEqual(rows.filter(row => row.requestId), apiResponses);
+  assert.ok(rows.some(row => row.action === 'Config response' && row.task === 'A' && row.status === 200));
+  assert.ok(rows.some(row => row.action === 'S3 initiate response' && row.task === 'A' && row.status === 200));
+  const puts = rows.filter(row => row.action === 'S3 PUT response');
+  assert.deepEqual(puts.map(({ task, part, status }) => [task, part, status]), Array.from({ length: 6 }, (_, i) =>
+    [i === 5 ? lastSigner : 'A', i + 1, !completed && i === 5 ? 403 : 200]));
+  assert.ok(rows.some(row => row.action === (completed ? 'S3 complete response' : 'S3 abort response') &&
+    row.task === 'A' && row.status === (completed ? 200 : 204)));
+  assert.ok(rows.some(row => row.action === 'Upload promise ' + result.outcome));
+  if (!completed) {
+    assert.equal(puts.at(-1).code, 'SignatureDoesNotMatch');
+    assert.ok(rows.some(row => row.action === 'Cancel after rejection'));
+  }
   const firstParts = Array.from({ length: PART_COUNT - 1 }, (_, i) => 'part-' + (i + 1) + '-A');
   assert.deepEqual(operations, ['start', ...firstParts, 'part-' + PART_COUNT + '-' + lastSigner, completed ? 'complete' : 'abort']);
   assert.equal(await page.getByTestId('progress').getAttribute('value'), completed ? '100' : '83');

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -26,7 +27,8 @@ async function jsonBody(request) {
   } catch { throw new Problem(400, 'Invalid JSON'); }
 }
 
-export function proofServer({ demo, task, scenarios, route }) {
+export function proofServer({ demo, task, scenarios, route, log = console.info }) {
+  const operations = new Set(['config', 'sign']);
   const prefix = '/' + task.toLowerCase() + '/' + demo + '/';
   const assets = new Map([['', ['index.html', 'text/html']], ['app.js', ['app.js', 'text/javascript']],
     ['style.css', ['style.css', 'text/css']]]);
@@ -48,6 +50,15 @@ export function proofServer({ demo, task, scenarios, route }) {
       const [api, scenario, action, ...extra] = relative.split('/');
       requireCondition(api === 'api' && scenarios.includes(scenario) && action && !extra.length, 404);
       requireCondition(request.method === 'POST', 405);
+      if (operations.has(action)) {
+        const requestId = randomUUID();
+        const start = performance.now();
+        response.setHeader('X-Demo-Request-Id', requestId);
+        response.once('finish', () => log(JSON.stringify({
+          event: 'upload-api', demo, scenario, task, action, requestId,
+          status: response.statusCode, elapsedMs: Math.round(performance.now() - start),
+        })));
+      }
       const result = await route({ scenario, action, body: await jsonBody(request), request, response });
       if (typeof result === 'string') {
         response.setHeader('Content-Type', 'text/plain');

@@ -3,12 +3,26 @@ import { md5 } from '@noble/hashes/legacy';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
 import { PART_COUNT, PART_SIZE } from '../fixture.js';
+import { observeRequest, storageErrorCode } from './trace.js';
 import { mount } from './ui.js';
+
+function operation(method, query) {
+  if (method === 'POST' && query.has('uploads')) return 'initiate';
+  if (!query.has('uploadId')) return;
+  if (method === 'DELETE') return 'abort';
+  if (method === 'POST') return 'complete';
+  if (method === 'PUT') {
+    const part = Number(query.get('partNumber'));
+    if (Number.isInteger(part) && part >= 1 && part <= PART_COUNT) return 'PUT';
+  }
+}
 
 mount({ name: 'Evaporate', scenarios: {
   cross: { title: 'Switch to task B for part 6', description: 'The load balancer routes parts 1–5 to signer A and part 6 to signer B. The browser keeps task A’s credentials.' },
   control: { title: 'Stay on task A', description: 'The load balancer sends configuration and all six part signing requests to task A.' },
-}, upload: async ({ config, scenario, proof, file, accepted, signed, failure }) => {
+}, upload: async ({ config, scenario, proof, file, accepted, signed, failure, trace }) => {
+  const signers = new Map();
+  const attempted = new Set();
   const instance = await Evaporate.create({
     aws_key: config.accessKeyId, awsRegion: config.region, bucket: config.bucket,
     aws_url: config.s3Origin, cloudfront: true, computeContentMd5: true, awsSignatureVersion: '4',
@@ -16,35 +30,46 @@ mount({ name: 'Evaporate', scenarios: {
     cryptoMd5Method: data => btoa(String.fromCharCode(...md5(new Uint8Array(data)))),
     cryptoHexEncodedHash256: data => bytesToHex(sha256(typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data))),
     async customAuthMethod(_params, _headers, encoded, date, canonical) {
-      const match = /^partNumber=(\d+)&/.exec(canonical.split('\n')[2]);
-      const part = match && Number(match[1]);
-      const task = scenario === 'cross' && part === PART_COUNT ? 'b' : 'a';
-      const result = await fetch('/' + task + '/evaporate/api/' + scenario + '/sign', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stringToSign: decodeURIComponent(encoded), date, canonical }),
-      });
+      const [method, , query] = canonical.split('\n', 3);
+      const params = new URLSearchParams(query);
+      const op = operation(method, params);
+      const part = op === 'PUT' ? Number(params.get('partNumber')) : undefined;
+      const id = part ?? op;
+      const route = scenario === 'cross' && part === PART_COUNT ? 'b' : 'a';
+      const label = 'Sign ' + (op ?? 'request');
+      trace(label + (attempted.has(id) ? ' retry requested' : ' requested'), { part });
+      attempted.add(id);
+      let result;
+      try {
+        result = await fetch('/' + route + '/evaporate/api/' + scenario + '/sign', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stringToSign: decodeURIComponent(encoded), date, canonical }),
+        });
+      } catch (error) { trace(label + ' network error', { part }); throw error; }
+      const task = result.headers.get('X-Proof-Task');
+      trace(label + ' response', { task, part, status: result.status, requestId: result.headers.get('X-Demo-Request-Id') });
       if (!result.ok) throw Error('Signing declined');
-      signed(result.headers.get('X-Proof-Task'), part ? [part] : []);
+      signers.set(id, task);
+      signed(task, part ? [part] : []);
       return result.text();
     },
   });
-  // Count a part only after its PUT is accepted. Evaporate's byte counter also includes in-flight parts.
   const nativeOpen = XMLHttpRequest.prototype.open;
   let cleanup;
   XMLHttpRequest.prototype.open = function(method, url, ...args) {
     const target = new URL(url, location.href);
-    const part = Number(target.searchParams.get('partNumber'));
-    if (method === 'PUT' && target.origin === config.s3Origin && target.pathname === '/' + config.key &&
-        Number.isInteger(part) && part >= 1 && part <= PART_COUNT) {
-      this.addEventListener('load', () => {
+    if (target.origin === config.s3Origin && target.pathname === '/' + config.key) {
+      const op = operation(method, target.searchParams);
+      const part = op === 'PUT' ? Number(target.searchParams.get('partNumber')) : undefined;
+      const task = signers.get(part ?? op);
+      if (op) observeRequest(this, trace, 'S3 ' + op, { task, part }, { storage: true });
+      if (part) this.addEventListener('load', () => {
         if (this.status === 200) { accepted(part); return; }
         if (scenario !== 'cross' || part !== PART_COUNT || this.status < 400 || cleanup) return;
-        const xml = new DOMParser().parseFromString(this.responseText, 'application/xml');
-        const code = xml.querySelector('Error > Code')?.textContent ?? '';
-        if (!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code)) return;
-        const task = proof.events.findLast(e => e.type === 'signed' && e.partNumbers.includes(part))?.task;
+        const code = storageErrorCode(this);
+        if (!code || !/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code)) return;
         failure(code, part, task, this.status);
-        // Stop Evaporate's retry loop only after the observed rejection.
+        trace('Cancel after rejection', { task, part });
         cleanup = instance.cancel().catch(() => {});
       });
     }
@@ -54,10 +79,10 @@ mount({ name: 'Evaporate', scenarios: {
     await instance.add({ name: config.key, file,
       xAmzHeadersAtInitiate: { 'x-amz-security-token': config.sessionToken },
       xAmzHeadersCommon: { 'x-amz-security-token': config.sessionToken },
-    }).then(value => { proof.promiseOutcome = 'resolved'; return value; },
-      error => { proof.promiseOutcome = 'rejected'; throw error; });
+    }).then(() => { proof.promiseOutcome = 'resolved'; trace('Upload promise resolved'); },
+      error => { proof.promiseOutcome = 'rejected'; trace('Upload promise rejected'); throw error; });
   } finally {
-    XMLHttpRequest.prototype.open = nativeOpen;
     if (cleanup) await cleanup;
+    XMLHttpRequest.prototype.open = nativeOpen;
   }
 } });
