@@ -97,7 +97,7 @@ async function showCandidates() {
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || typeof label !== 'string') continue;
     const link = document.createElement('a');
     link.href = '/a/sublimate/?' + new URLSearchParams({scenario: 'success', implementation: id});
-    link.textContent = label;
+    link.textContent = 'After · ' + label;
     readme.before(link);
   }
 }
