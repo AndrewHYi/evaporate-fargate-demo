@@ -1,4 +1,6 @@
 import { createApp, h, reactive } from 'vue';
+import { fixtureInspector } from './inspector.js';
+import { startTrace } from './trace.js';
 import { fixtureFile, PART_COUNT } from '../fixture.js';
 
 export function mount({ name, scenarios, upload, allowCancel = false }) {
@@ -7,9 +9,12 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
   const environment = ['Local HTTP fixture', 'Local MinIO'].includes(window.proofEnvironment)
     ? window.proofEnvironment : 'Fargate signing research';
   const service = { 'Local HTTP fixture': 'Local HTTP fixture', 'Local MinIO': 'MinIO' }[environment] ?? 'S3';
-  const proof = reactive({ key: '', requestId: '', configTask: null, events: [], promiseOutcome: null });
+  const proof = reactive({ key: '', requestId: '', configTask: null, events: [], promiseOutcome: null, trace: [] });
   window.proof = proof;
   const state = reactive({ status: 'idle', accepted: new Set(), message: '', canCancel: false });
+  let fixture;
+  const file = () => fixture ??= fixtureFile();
+  let run = 0;
   let cancelUpload;
   let cancellation;
   async function cancel() {
@@ -23,26 +28,36 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
     Object.assign(proof, { key: '', requestId: '', configTask: null, events: [], promiseOutcome: null });
     Object.assign(state, { status: 'uploading', accepted: new Set(), message: '', canCancel: false });
     cancellation = null;
+    proof.trace = [];
+    const trace = startTrace(name, scenario, ++run, proof.trace);
+    trace('Upload started');
     try {
       const endpoint = '/a/' + name.toLowerCase() + '/api/' + scenario;
+      trace('Config requested');
       const response = await fetch(endpoint + '/config', { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      trace('Config response', { task: response.headers.get('X-Proof-Task'), status: response.status,
+        requestId: response.headers.get('X-Demo-Request-Id') });
       if (!response.ok) throw Error('Config failed');
       const config = await response.json();
       proof.configTask = response.headers.get('X-Proof-Task');
       proof.key = config.key;
       proof.requestId = config.requestId;
-      await upload({ config, scenario, file: fixtureFile(), proof,
+      await upload({ config, scenario, file: file(), proof, trace,
         accepted(part) { state.accepted.add(part); },
         signed(task, partNumbers) { proof.events.push({ type: 'signed', task, partNumbers }); },
         failure(code, partNumber, task, status) {
           proof.events.push({ type: 's3-error', code, partNumber, task, status });
           state.message = service + ' rejected part ' + partNumber + ' (HTTP ' + status + ', ' + code + ').';
         },
-        ready(fn) { cancelUpload = fn; state.canCancel = allowCancel; },
+        ready(fn) {
+          cancelUpload = () => { trace('Cancel requested'); return fn(); };
+          state.canCancel = allowCancel;
+        },
       });
       state.status = 'complete';
     } catch {
+      if (!proof.promiseOutcome) trace('Upload setup failed');
       if (cancellation) {
         try { await cancellation; state.status = 'cancelled'; }
         catch { state.status = 'failed'; state.message = 'Cleanup could not be confirmed.'; }
@@ -65,7 +80,7 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
     const compared = proof.configTask && signer;
     const mismatch = compared && proof.configTask !== signer;
     const progress = Math.round(100 * state.accepted.size / PART_COUNT);
-    return h('main', [
+    return h('main', [h('div', { class: 'upload-workspace' }, [
       h('header', [h('p', { class: 'project' }, environment), h('h1', name + ' upload'),
         h('p', scenarios[scenario].description)]),
       h('section', { class: ['routing', { mismatch }], 'aria-label': 'Load balancer routing' }, [
@@ -90,6 +105,6 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       h('dl', [h('dt', 'Status'), h('dd', { 'data-testid': 'status', 'aria-live': 'polite' }, state.status),
         h('dt', 'Signed parts'), h('dd', { 'data-testid': 'tasks' }, signedParts.join(' / ') || '—'),
         h('dt', 'Object key'), h('dd', { 'data-testid': 'key' }, proof.key || '—')]),
-    ]);
+    ]), fixtureInspector(file(), proof.trace)]);
   }; } }).mount('#app');
 }
