@@ -65,8 +65,8 @@ const BytePreview = {
     return () => {
       const sample = samples.value[selected.value];
       return h('section', { class: 'byte-preview', 'aria-labelledby': 'byte-preview-title' }, [
-        h('h2', { id: 'byte-preview-title' }, 'Fixture bytes'),
-        h('p', { class: 'inspector-hint' }, 'Each tile shows the first 256 bytes of a part. Lighter pixels represent larger byte values.'),
+        h('h2', { id: 'byte-preview-title' }, 'Image file bytes'),
+        h('p', { class: 'inspector-hint' }, 'Each tile shows the first 256 bytes of a part from the source image file. Lighter pixels represent larger byte values.'),
         sample ? h('div', [
           h('div', { class: 'part-tiles', role: 'group', 'aria-label': 'Inspect a fixture part' },
             samples.value.map((bytes, index) => h('button', {

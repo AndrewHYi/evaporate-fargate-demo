@@ -6,7 +6,9 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright';
-import { fixturePart, PART_COUNT, PART_SIZE } from '../fixture.js';
+import { S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { fixturePart, FILE_SIZE, HEIGHT, MIME_TYPE, NAME, PART_COUNT, PART_SIZE, WIDTH } from '../fixture.js';
 import { proofServer } from '../server/http.js';
 import { sessions } from '../server/sessions.js';
 import { signerRoutes } from '../server/signer.js';
@@ -23,8 +25,10 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
     s3Origin: 'http://proof-bucket.s3.localhost' };
   for (const task of ['A', 'B']) {
     const options = { ...config, task };
-    const sign = signerRoutes({ s3, config: options, sessions: sessions(s3, options),
-      credentials: async () => ({ accessKeyId: 'local-' + task, secretAccessKey: 'test-only-' + task, sessionToken: 'token-' + task }) });
+    const credentials = async () => ({ accessKeyId: 'local-' + task, secretAccessKey: 'test-only-' + task, sessionToken: 'token-' + task });
+    const client = new S3Client({ region: config.region, credentials });
+    const sign = signerRoutes({ s3, config: options, sessions: sessions(s3, options), credentials,
+      presign: (_, command, settings) => getSignedUrl(client, command, settings) });
     const route = async req => {
       const result = await sign(req);
       if (req.action === 'sign') issued.set(result, task);
@@ -47,13 +51,13 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   page.on('console', msg => {
     if (msg.type() === 'info' && msg.text().startsWith('[upload trace]')) consoleRows.push(msg.args()[1].jsonValue());
   });
-  await page.addInitScript(() => {
+  await page.addInitScript(name => {
     window.proofEnvironment = 'Local HTTP fixture';
     const slice = File.prototype.slice;
     let fixture;
     window.fixtureSlices = { sameFile: true, preview: 0, upload: 0 };
     File.prototype.slice = function(start, end, ...args) {
-      if (this.name === 'fixture.bin') {
+      if (this.name === name) {
         fixture ??= this;
         if (this !== fixture) window.fixtureSlices.sameFile = false;
         if (end - start === 256) window.fixtureSlices.preview++;
@@ -61,10 +65,11 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
       }
       return slice.call(this, start, end, ...args);
     };
-  });
+  }, NAME);
   const errorMessages = [];
   page.on('pageerror', err => errorMessages.push(err.name));
   const md5 = data => createHash('md5').update(data).digest('hex');
+  const receivedParts = [];
   let completed = false;
   let routeError;
   await page.route(config.s3Origin + '/**', async route => {
@@ -83,7 +88,7 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
       assert.match(headers.authorization, /Credential=local-A\//);
       assert.equal(headers['x-amz-security-token'], 'token-A');
       if (method === 'POST' && url.searchParams.has('uploads')) {
-        assert.equal(signer, 'A'); operations.push('start');
+        assert.equal(signer, 'A'); assert.equal(headers['content-type'], MIME_TYPE); operations.push('start');
         s3.uploads.set(key, { id: 'test-upload', parts: [] });
         return fulfill('<InitiateMultipartUploadResult><UploadId>test-upload</UploadId></InitiateMultipartUploadResult>');
       }
@@ -95,6 +100,11 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
       if (method === 'POST') {
         assert.equal(upload.parts.length, PART_COUNT);
         assert.equal(createHash('sha256').update(request.postData()).digest('hex'), headers['x-amz-content-sha256']);
+        const object = Buffer.concat(receivedParts);
+        assert.equal(object.length, FILE_SIZE);
+        assert.equal(createHash('sha256').update(object).digest('hex'),
+          '0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b');
+        s3.objects.set(key, object);
         completed = true; operations.push('complete'); s3.uploads.delete(key);
         return fulfill('<CompleteMultipartUploadResult><ETag>"complete"</ETag></CompleteMultipartUploadResult>');
       }
@@ -109,14 +119,45 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
       if (signer === 'B') {
         return fulfill('<Error><Code>SignatureDoesNotMatch</Code><Message>Local fixture mismatch</Message></Error>', 403);
       }
+      receivedParts[partNumber - 1] = buffer;
       const ETag = '"' + etag + '"';
       upload.parts.push({ ETag, PartNumber: partNumber, Size: PART_SIZE });
       return fulfill('', 200, { ETag });
     } catch (error) { routeError = error; return route.abort(); }
   });
+  let fetchedImage = false;
+  await page.context().route('https://proof-bucket.s3.us-east-1.amazonaws.com/**', async route => {
+    try {
+      const request = route.request();
+      const url = new URL(request.url());
+      const bytes = s3.objects.get(url.pathname.slice(1));
+      assert.equal(request.method(), 'GET');
+      assert.ok(bytes);
+      assert.equal(url.searchParams.get('X-Amz-Expires'), '900');
+      assert.match(url.searchParams.get('X-Amz-Signature'), /^[a-f0-9]{64}$/);
+      assert.equal(url.searchParams.get('response-content-type'), MIME_TYPE);
+      assert.equal(url.searchParams.get('response-content-disposition'), 'inline; filename="' + NAME + '"');
+      assert.equal(url.searchParams.get('response-cache-control'), 'private, no-store');
+      assert.equal(await request.headerValue('referer'), null);
+      fetchedImage = true;
+      await route.fulfill({ body: bytes, status: 200, headers: { 'Content-Type': MIME_TYPE,
+        'Content-Disposition': url.searchParams.get('response-content-disposition'), 'Cache-Control': 'private, no-store' } });
+    } catch (error) { routeError = error; await route.abort(); }
+  });
   await page.goto(origin + '/a/evaporate/' + (scenario === 'control' ? '?scenario=control' : ''));
   await page.getByText('Local HTTP fixture', { exact: true }).waitFor();
   assert.equal(await page.locator('#scenario').inputValue(), scenario);
+  const source = page.getByTestId('source-image');
+  const dimensions = image => image.decode().then(() => [image.naturalWidth, image.naturalHeight]);
+  assert.deepEqual(await source.evaluate(dimensions), [WIDTH, HEIGHT]);
+  assert.ok((await source.getAttribute('src')).startsWith('blob:'));
+  assert.equal(await page.getByTestId('s3-image-link').count(), 0);
+  await page.getByTestId('hex-sample').waitFor();
+  for (const n of [1, PART_COUNT]) {
+    await page.getByRole('button', { name: 'Part ' + n, exact: true }).click();
+    assert.equal(await page.getByTestId('hex-sample').textContent(),
+      Array.from(fixturePart(n).subarray(0, 16), byte => byte.toString(16).padStart(2, '0')).join(' '));
+  }
   let capture;
   if (record) {
     const dir = await mkdtemp('recordings/local/.capture-');
@@ -130,6 +171,23 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
     undefined, { timeout: 20_000 }); }
   catch (error) { throw routeError ?? error; }
   if (routeError) throw routeError;
+  const link = page.getByTestId('s3-image-link');
+  if (scenario === 'control') {
+    assert.equal(await link.getAttribute('target'), '_blank');
+    assert.match(await link.getAttribute('rel'), /\bnoreferrer\b/);
+    assert.ok(await link.isVisible());
+    const opened = page.context().waitForEvent('page');
+    await link.click();
+    const objectPage = await opened;
+    await objectPage.waitForLoadState();
+    if (routeError) throw routeError;
+    assert.equal(fetchedImage, true);
+    assert.deepEqual(await objectPage.locator('img').evaluate(dimensions), [WIDTH, HEIGHT]);
+    await objectPage.close();
+  } else {
+    assert.equal(await link.count(), 0);
+    assert.equal(fetchedImage, false);
+  }
   const result = await page.evaluate(() => ({ status: document.querySelector('[data-testid=status]').textContent,
     events: window.proof.events, outcome: window.proof.promiseOutcome }));
   assert.deepEqual(errorMessages, []);
@@ -148,7 +206,7 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   assert.equal(slices.preview, 6);
   assert.ok(slices.upload > 0);
   assert.doesNotMatch(JSON.stringify(rows), /https?:|runs\/|AWS4-|X-Amz-|test-only|token-[AB]|local-[AB]|test-upload|Local fixture mismatch/i);
-  const apiResponses = rows.filter(row => row.action === 'Config response' || /^Sign .+ response$/.test(row.action));
+  const apiResponses = rows.filter(row => row.action === 'Config response' || row.action === 'Image link response' || /^Sign .+ response$/.test(row.action));
   assert.ok(apiResponses.every(row => typeof row.requestId === 'string' && /^[a-f0-9-]{36}$/.test(row.requestId)));
   assert.equal(new Set(apiResponses.map(row => row.requestId)).size, apiResponses.length);
   assert.deepEqual(rows.filter(row => row.requestId), apiResponses);
@@ -183,5 +241,13 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
     await page.waitForTimeout(2000);
     await page.screencast.stop();
     await rename(capture, join('recordings/local', scenario + '.webm'));
+  }
+  if (completed && !record) {
+    await page.route('**/control/image', route => route.fulfill({ status: 503, body: '{}' }));
+    await page.getByTestId('start').click();
+    assert.equal(await link.count(), 0);
+    await page.getByRole('status').filter({ hasText: 'link to the stored image is unavailable' }).waitFor();
+    assert.equal(await page.getByTestId('status').textContent(), 'complete');
+    assert.equal(await link.count(), 0);
   }
 });

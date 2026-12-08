@@ -18,8 +18,11 @@ p { margin:.5rem 0 1rem }
 label,dt { font-weight:650 }
 select,button { font:inherit; border-radius:.25rem; padding:.6rem .9rem }
 select { display:block; margin:.35rem 0 1rem; max-width:100%; background:#fff; border:1px solid #607c76 }
-.file { border-block:1px solid #d2dfd9; padding:.85rem 0; display:flex; gap:1rem; justify-content:space-between; margin:.95rem 0; }
-.file span { color:#435c59 }
+.source-file { display: flex; align-items: center; gap: 1rem; border-block: 1px solid #d2dfd9; padding: .65rem 0; margin: .8rem 0; }
+.source-file img { width: clamp(7rem, 15vw, 10rem); max-width: 36%; height: auto; }
+.source-file figcaption { min-width: 0; overflow-wrap: anywhere; }
+.source-file span { display: block; color: #435c59; font-size: .85rem; }
+.source-file a { display: inline-block; color: #21544e; margin-top: .35rem; font-weight: 650; }
 .controls,.row { display:flex; gap:.65rem; flex-wrap:wrap }
 button { border:1px solid #104a46; color:#fff; background:#165c55; font-weight:650; cursor:pointer }
 button.secondary { background:#fff; color:#104a46 }
@@ -79,10 +82,8 @@ dd { margin:0; font-family:ui-monospace,monospace; font-size:.92rem; overflow-wr
   .upload-workspace dl { margin: .5rem 0 0; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem .55rem; }
   .upload-workspace .routing { padding: .55rem .75rem; margin-bottom: .55rem; }
   .upload-workspace > select { margin: .2rem 0 .6rem; }
-  .upload-workspace > .file { padding: .45rem 0; margin: .6rem 0; }
   .upload-workspace dl { padding-top: .5rem; }
 }
 @media (max-width: 26rem) {
   .part-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .file { flex-wrap: wrap; }
 }
