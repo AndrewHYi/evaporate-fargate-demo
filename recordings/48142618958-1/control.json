@@ -1,0 +1,65 @@
+{
+  "environment": "commercial AWS",
+  "region": "us-east-2",
+  "run": "48142618958-1",
+  "revisions": {
+    "parent": "9ca793bf7177274bbd79adf891b8ba0926348e3e",
+    "evaporate": "2fc6c4012eac4be1a7284e4a39d797c8b2a10e55",
+    "sublimate": "41dc047cf6185bfcadf62bf49437e272a28f89b6",
+    "library": "e6782b503b842f99d9c0de0804e744e744e050f7"
+  },
+  "scenario": "control",
+  "outcome": "complete",
+  "uploadPromise": "resolved",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 2,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 3,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 4,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 5,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 6,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "configurationTask": "A",
+  "image": {
+    "bytes": 37748736,
+    "width": 4096,
+    "height": 3071,
+    "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "httpStatus": 200,
+    "contentType": "image/bmp",
+    "filename": "vapor-test-card.bmp"
+  },
+  "downloadedBytes": 37748736,
+  "downloadedSha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+  "fixtureSha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b"
+}
