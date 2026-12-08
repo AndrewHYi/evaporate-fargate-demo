@@ -4,10 +4,10 @@
 
 ## Verified commercial AWS run
 
-[Workflow run 47966240822-1](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822/attempts/1)
+[Workflow run 48142618958-1](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/48142618958/attempts/1)
 
-- Task A control · [Recording](./47966240822-1/control.webm) · [S3 evidence](./47966240822-1/control.json)
-- Cross-task signing failure · [Recording](./47966240822-1/cross.webm) · [S3 evidence](./47966240822-1/cross.json)
+- Task A control · [Recording](./48142618958-1/control.webm) · [S3 evidence](./48142618958-1/control.json)
+- Cross-task signing failure · [Recording](./48142618958-1/cross.webm) · [S3 evidence](./48142618958-1/cross.json)
 
 <!-- end-verified-aws-run -->
 

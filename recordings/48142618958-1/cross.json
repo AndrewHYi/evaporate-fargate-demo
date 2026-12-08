@@ -1,0 +1,56 @@
+{
+  "environment": "commercial AWS",
+  "region": "us-east-2",
+  "run": "48142618958-1",
+  "revisions": {
+    "parent": "9ca793bf7177274bbd79adf891b8ba0926348e3e",
+    "evaporate": "2fc6c4012eac4be1a7284e4a39d797c8b2a10e55",
+    "sublimate": "41dc047cf6185bfcadf62bf49437e272a28f89b6",
+    "library": "e6782b503b842f99d9c0de0804e744e744e050f7"
+  },
+  "scenario": "cross",
+  "outcome": "failed",
+  "uploadPromise": "rejected",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 2,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 3,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 4,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 5,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 6,
+      "signerTask": "B",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 403,
+      "s3ErrorCode": "SignatureDoesNotMatch"
+    }
+  ],
+  "configurationTask": "A",
+  "completedObjects": 0,
+  "remainingMultipartUploads": 0
+}
