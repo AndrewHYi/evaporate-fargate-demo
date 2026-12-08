@@ -86,3 +86,19 @@ mount({ name: 'Evaporate', scenarios: {
     XMLHttpRequest.prototype.open = nativeOpen;
   }
 } });
+
+// A standalone stock demo works without a paired implementation host.
+async function showCandidates() {
+  const response = await fetch('/a/sublimate/implementations.json');
+  if (!response.ok) return;
+  const entries = await response.json();
+  const readme = document.querySelector('.demo-nav a:last-child');
+  for (const {id, label} of entries) {
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || typeof label !== 'string') continue;
+    const link = document.createElement('a');
+    link.href = '/a/sublimate/?' + new URLSearchParams({scenario: 'success', implementation: id});
+    link.textContent = label;
+    readme.before(link);
+  }
+}
+showCandidates().catch(() => { /* The two baseline links are always available. */ });
