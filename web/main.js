@@ -1,7 +1,7 @@
 import Evaporate from 'evaporate';
-import { md5 } from '@noble/hashes/legacy';
-import { sha256 } from '@noble/hashes/sha2';
-import { bytesToHex } from '@noble/hashes/utils';
+import { md5 } from '@noble/hashes/legacy.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { MIME_TYPE, PART_COUNT, PART_SIZE } from '../fixture.js';
 import { observeRequest, storageErrorCode } from './trace.js';
 import { mount } from './ui.js';
