@@ -4,6 +4,7 @@ import test from 'node:test';
 import { signerRoutes } from '../server/signer.js';
 import { sessions } from '../server/sessions.js';
 import { storage } from './storage.js';
+import { FILE_SIZE, MIME_TYPE, NAME } from '../fixture.js';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 test('only an authorized fixture canonical request can receive a signature', async () => {
@@ -20,8 +21,8 @@ test('only an authorized fixture canonical request can receive a signature', asy
   assert.ok(!Object.hasOwn(publicConfig, 'secretAccessKey'));
   req.request.headers.cookie = response['Set-Cookie'].split(';')[0];
   const original = ['POST', '/' + key, 'uploads=',
-    'host:proof-bucket.s3.us-east-1.amazonaws.com\nx-amz-date:' + date + '\nx-amz-security-token:token-a\n',
-    'host;x-amz-date;x-amz-security-token', digest('')].join('\n');
+    'content-type:' + MIME_TYPE + '\nhost:proof-bucket.s3.us-east-1.amazonaws.com\nx-amz-date:' + date + '\nx-amz-security-token:token-a\n',
+    'content-type;host;x-amz-date;x-amz-security-token', digest('')].join('\n');
   const sign = (canonical, hash = digest(canonical), stamp = date) => route({ ...req, action: 'sign',
     body: { canonical, date: stamp, stringToSign: ['AWS4-HMAC-SHA256', stamp, '20260421/us-east-1/s3/aws4_request', hash].join('\n') } });
   assert.match(await sign(original), /^[0-9a-f]{64}$/);
@@ -36,4 +37,40 @@ test('only an authorized fixture canonical request can receive a signature', asy
   await assert.rejects(route({ ...req, action: 'sign', scenario: 'cross', body: {} }), { status: 403 });
   req.request.headers.cookie = '';
   await assert.rejects(sign(original), { status: 403 });
+});
+
+test('a read link requires the control session and its completed image', async () => {
+  const s3 = storage();
+  const config = { demo: 'evaporate', bucket: 'proof-bucket', region: 'us-east-1', run: 'fixture', task: 'A' };
+  let signed;
+  const options = { s3, config, sessions: sessions(s3, config),
+    credentials: async () => ({ accessKeyId: 'local-A', secretAccessKey: 'local-only', sessionToken: 'token-A' }),
+    presign: async (_, command, settings) => { signed = { input: command.input, settings }; return 'https://example.invalid/signed'; },
+  };
+  const route = signerRoutes(options);
+  const request = { headers: {} };
+  const response = { setHeader(name, value) { this[name] = value; } };
+  const base = { request, response, scenario: 'control' };
+  const { key } = await route({ ...base, action: 'config', body: {} });
+  const authorized = response['Set-Cookie'].split(';')[0];
+  const image = { ...base, action: 'image', body: { key } };
+  await assert.rejects(route(image), { status: 403 });
+  request.headers.cookie = authorized;
+  await assert.rejects(route(image), { status: 409 });
+  s3.objects.set(key, { length: FILE_SIZE - 1 });
+  await assert.rejects(route(image), { status: 409 });
+  s3.objects.set(key, { length: FILE_SIZE });
+  await assert.rejects(route({ ...image, body: { key: 'runs/other/fixture.bin' } }), { status: 403 });
+  await assert.rejects(signerRoutes({ ...options, config: { ...config, task: 'B' } })(image), { status: 403 });
+  const { key: cross } = await route({ ...base, scenario: 'cross', action: 'config', body: {} });
+  request.headers.cookie = response['Set-Cookie'].split(';')[0];
+  s3.objects.set(cross, { length: FILE_SIZE });
+  await assert.rejects(route({ ...image, scenario: 'cross', body: { key: cross } }), { status: 403 });
+  await assert.rejects(route(image), { status: 403 });
+  assert.equal(signed, undefined);
+  request.headers.cookie = authorized;
+  assert.deepEqual(await route(image), { url: 'https://example.invalid/signed' });
+  assert.deepEqual(signed.input, { Bucket: config.bucket, Key: key, ResponseContentType: MIME_TYPE,
+    ResponseContentDisposition: 'inline; filename="' + NAME + '"', ResponseCacheControl: 'private, no-store' });
+  assert.equal(signed.settings.expiresIn, 900);
 });

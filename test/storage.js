@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 export function storage() {
   const sessions = new Map();
   const uploads = new Map();
-  return { uploads, async send(command) {
+  const objects = new Map();
+  return { uploads, objects, async send(command) {
     const input = command.input;
     switch (command.constructor.name) {
       case 'PutObjectCommand': {
@@ -14,6 +15,11 @@ export function storage() {
         const session = sessions.get(input.Key);
         if (!session) throw Object.assign(Error(), { $metadata: { httpStatusCode: 404 } });
         return { ETag: session.ETag, Body: { transformToString: async () => session.body } };
+      }
+      case 'HeadObjectCommand': {
+        const object = objects.get(input.Key);
+        if (!object) throw Object.assign(Error(), { $metadata: { httpStatusCode: 404 } });
+        return { ContentLength: object.length };
       }
       case 'ListPartsCommand': {
         const upload = uploads.get(input.Key);

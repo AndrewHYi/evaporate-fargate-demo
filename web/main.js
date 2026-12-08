@@ -2,7 +2,7 @@ import Evaporate from 'evaporate';
 import { md5 } from '@noble/hashes/legacy';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
-import { PART_COUNT, PART_SIZE } from '../fixture.js';
+import { MIME_TYPE, PART_COUNT, PART_SIZE } from '../fixture.js';
 import { observeRequest, storageErrorCode } from './trace.js';
 import { mount } from './ui.js';
 
@@ -77,7 +77,7 @@ mount({ name: 'Evaporate', scenarios: {
   };
   try {
     await instance.add({ name: config.key, file,
-      xAmzHeadersAtInitiate: { 'x-amz-security-token': config.sessionToken },
+      xAmzHeadersAtInitiate: { 'content-type': MIME_TYPE, 'x-amz-security-token': config.sessionToken },
       xAmzHeadersCommon: { 'x-amz-security-token': config.sessionToken },
     }).then(() => { proof.promiseOutcome = 'resolved'; trace('Upload promise resolved'); },
       error => { proof.promiseOutcome = 'rejected'; trace('Upload promise rejected'); throw error; });

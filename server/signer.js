@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
-import { ListPartsCommand } from '@aws-sdk/client-s3';
-import { fixturePart, PART_COUNT, PART_SIZE } from '../fixture.js';
+import { GetObjectCommand, HeadObjectCommand, ListPartsCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { fixturePart, FILE_SIZE, MIME_TYPE, NAME, PART_COUNT, PART_SIZE } from '../fixture.js';
 import { requireCondition } from './http.js';
 
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -25,7 +26,7 @@ function proofOperation(method, query) {
   return { type: method === 'DELETE' ? 'abort' : 'complete', uploadId };
 }
 
-export function signerRoutes({ s3, config, sessions, credentials, now = Date.now }) {
+export function signerRoutes({ s3, config, sessions, credentials, presign = getSignedUrl, now = Date.now }) {
   const { region, bucket, task } = config;
   const s3Origin = config.s3Origin ?? 'https://' + bucket + '.s3.' + region + '.amazonaws.com';
   const host = new URL(s3Origin).host;
@@ -39,8 +40,28 @@ export function signerRoutes({ s3, config, sessions, credentials, now = Date.now
       return { ...issued, region, bucket, s3Origin,
         accessKeyId: cred.accessKeyId, sessionToken: cred.sessionToken };
     }
-    requireCondition(action === 'sign', 404);
+    requireCondition(action === 'sign' || action === 'image', 404);
     const session = (await sessions.read(sessions.token(request), scenario)).value;
+    if (action === 'image') {
+      requireCondition(task === 'A' && scenario === 'control' && body.key === session.key, 403, 'Image outside this proof session');
+      const object = { Bucket: bucket, Key: session.key };
+      let head;
+      try { head = await s3.send(new HeadObjectCommand(object)); }
+      catch (error) {
+        if ([403, 404].includes(error.$metadata?.httpStatusCode)) {
+          requireCondition(false, 409, 'Completed image unavailable');
+        }
+        throw error;
+      }
+      requireCondition(head.ContentLength === FILE_SIZE, 409, 'Completed image size mismatch');
+      const expiresIn = Math.min(900, Math.floor((session.expires - now()) / 1000));
+      requireCondition(expiresIn > 0, 403, 'Proof session expired');
+      const url = await presign(s3, new GetObjectCommand({ ...object,
+        ResponseContentType: MIME_TYPE, ResponseContentDisposition: 'inline; filename="' + NAME + '"',
+        ResponseCacheControl: 'private, no-store',
+      }), { expiresIn });
+      return { url };
+    }
     const { canonical, date, stringToSign } = body;
     forbidden(typeof canonical === 'string' && typeof date === 'string' && /^\d{8}T\d{6}Z$/.test(date));
     const iso = date.replace(/^(....)(..)(..)T(..)(..)(..)Z$/, '$1-$2-$3T$4:$5:$6Z');
@@ -54,6 +75,7 @@ export function signerRoutes({ s3, config, sessions, credentials, now = Date.now
     forbidden(token && digest(token) === session.tokenDigest);
     const headers = { host, 'x-amz-date': date, 'x-amz-security-token': token };
     let payload = digest('');
+    if (op.type === 'initiate') headers['content-type'] = MIME_TYPE;
     if (op.type === 'part') {
       headers['content-md5'] = md5[op.part - 1];
       payload = 'UNSIGNED-PAYLOAD';

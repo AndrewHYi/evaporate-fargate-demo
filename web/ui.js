@@ -1,7 +1,7 @@
 import { createApp, h, reactive } from 'vue';
 import { fixtureInspector } from './inspector.js';
 import { startTrace } from './trace.js';
-import { fixtureFile, PART_COUNT } from '../fixture.js';
+import { fixtureFile, HEIGHT, PART_COUNT, WIDTH } from '../fixture.js';
 
 export function mount({ name, scenarios, upload, allowCancel = false }) {
   const requested = new URLSearchParams(location.search).get('scenario');
@@ -11,9 +11,8 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
   const service = { 'Local HTTP fixture': 'Local HTTP fixture', 'Local MinIO': 'MinIO' }[environment] ?? 'S3';
   const proof = reactive({ key: '', requestId: '', configTask: null, events: [], promiseOutcome: null, trace: [] });
   window.proof = proof;
-  const state = reactive({ status: 'idle', accepted: new Set(), message: '', canCancel: false });
-  let fixture;
-  const file = () => fixture ??= fixtureFile();
+  const state = reactive({ status: 'idle', accepted: new Set(), message: '', canCancel: false, imageUrl: '' });
+  const file = fixtureFile();
   let run = 0;
   let cancelUpload;
   let cancellation;
@@ -26,7 +25,7 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
   async function start() {
     if (state.status === 'uploading') return;
     Object.assign(proof, { key: '', requestId: '', configTask: null, events: [], promiseOutcome: null });
-    Object.assign(state, { status: 'uploading', accepted: new Set(), message: '', canCancel: false });
+    Object.assign(state, { status: 'uploading', accepted: new Set(), message: '', canCancel: false, imageUrl: '' });
     cancellation = null;
     proof.trace = [];
     const trace = startTrace(name, scenario, ++run, proof.trace);
@@ -43,7 +42,7 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       proof.configTask = response.headers.get('X-Proof-Task');
       proof.key = config.key;
       proof.requestId = config.requestId;
-      await upload({ config, scenario, file: file(), proof, trace,
+      await upload({ config, scenario, file, proof, trace,
         accepted(part) { state.accepted.add(part); },
         signed(task, partNumbers) { proof.events.push({ type: 'signed', task, partNumbers }); },
         failure(code, partNumber, task, status) {
@@ -55,6 +54,19 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
           state.canCancel = allowCancel;
         },
       });
+      if (scenario === 'control') {
+        try {
+          const image = await fetch(endpoint + '/image', { method: 'POST', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: config.key }),
+            signal: AbortSignal.timeout(15000) });
+          trace('Image link response', { task: image.headers.get('X-Proof-Task'), status: image.status,
+            requestId: image.headers.get('X-Demo-Request-Id') });
+          if (!image.ok) throw Error('Image unavailable');
+          const { url } = await image.json();
+          if (!['https:', 'http:'].includes(new URL(url).protocol)) throw Error('Invalid image URL');
+          state.imageUrl = url;
+        } catch { state.message = 'Upload complete. The link to the stored image is unavailable.'; }
+      }
       state.status = 'complete';
     } catch {
       if (!proof.promiseOutcome) trace('Upload setup failed');
@@ -67,7 +79,8 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       }
     } finally { state.canCancel = false; }
   }
-  createApp({ setup() { return () => {
+  const source = URL.createObjectURL(file);
+  const app = createApp({ setup() { return () => {
     const assignments = new Map();
     for (const event of proof.events) {
       if (event.type !== 'signed' || !event.partNumbers.length) continue;
@@ -95,9 +108,17 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       h('select', { id: 'scenario', value: scenario, disabled: state.status === 'uploading',
         onChange: e => { location.search = new URLSearchParams({ scenario: e.target.value }); } },
         Object.entries(scenarios).map(([value, s]) => h('option', { value }, s.title))),
-      h('p', { class: 'file' }, ['fixture.bin', h('span', '36 MiB · six parts')]),
+      h('figure', { class: 'source-file' }, [
+        h('img', { 'data-testid': 'source-image', src: source, alt: 'Vapor test card selected for upload',
+          width: WIDTH, height: HEIGHT }),
+        h('figcaption', [h('strong', file.name),
+          h('span', WIDTH + ' × ' + HEIGHT + ' pixels · ' + (file.size / 1024 ** 2).toFixed(1) + ' MiB · six parts'),
+          state.status === 'complete' && state.imageUrl && h('a', { 'data-testid': 's3-image-link',
+            href: state.imageUrl, target: '_blank', rel: 'noreferrer' }, 'Open uploaded image in ' + service),
+        ]),
+      ]),
       h('div', { class: 'controls' }, [h('button', { 'data-testid': 'start', onClick: start,
-        disabled: state.status === 'uploading' }, 'Upload fixture'),
+        disabled: state.status === 'uploading' }, 'Upload test image'),
         allowCancel && h('button', { 'data-testid': 'cancel', class: 'secondary', onClick: cancel,
           disabled: !state.canCancel }, 'Cancel')]),
       h('div', { class: 'row' }, [h('label', { for: 'progress' }, 'Parts accepted'), h('span', state.accepted.size + ' of ' + PART_COUNT + ' · ' + progress + '%')]),
@@ -105,6 +126,8 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       h('dl', [h('dt', 'Status'), h('dd', { 'data-testid': 'status', 'aria-live': 'polite' }, state.status),
         h('dt', 'Signed parts'), h('dd', { 'data-testid': 'tasks' }, signedParts.join(' / ') || '—'),
         h('dt', 'Object key'), h('dd', { 'data-testid': 'key' }, proof.key || '—')]),
-    ]), fixtureInspector(file(), proof.trace)]);
-  }; } }).mount('#app');
+    ]), fixtureInspector(file, proof.trace)]);
+  }; } });
+  app.onUnmount(() => URL.revokeObjectURL(source));
+  app.mount('#app');
 }
