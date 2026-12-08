@@ -2,6 +2,8 @@
 
 **[Open the live Fargate session](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)**, choose **Before · EvaporateJS** and click **Upload test image**. Amazon S3 rejected the sixth part with HTTP 403 `SignatureDoesNotMatch` after the load balancer switched signers. [Commercial AWS videos and receipts](./recordings/README.md)
 
+The **After** links open uploaders that use a complete URL from each signing task. Choose **After · Sublimate** for the reference implementation or a registered alternative such as **After · Ferrumist** to upload the same test image.
+
 This Vue app runs stock `evaporate@2.1.4` against a 36 MiB BMP test card in two configurations. The preview displays the browser File before any upload. Its six numbered color bands correspond to the six parts. It tests the credential mismatch described in [EvaporateJS issue 468](https://github.com/TTLabs/EvaporateJS/issues/468).
 
 | Scenario | Browser configuration | Signer | Expected result |

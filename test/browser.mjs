@@ -251,3 +251,26 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
     assert.equal(await link.count(), 0);
   }
 });
+
+if (!record) test('Before navigation labels each registered uploader as After', async t => {
+  const server = proofServer({ demo: 'evaporate', task: 'A', scenarios: ['cross', 'control'] });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); return new Promise(done => server.close(done)); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const catalog = [{ id: 'serial-fetch', label: 'Serial Fetch' }, { id: 'test-uploader', label: 'Test Uploader' }];
+  await page.route(origin + '/a/sublimate/implementations.json', route => route.fulfill({ json: catalog }));
+  await page.goto(origin + '/a/evaporate/?scenario=cross');
+
+  const nav = page.getByRole('navigation', { name: 'Demo apps' });
+  assert.equal(await nav.getByRole('link', { name: 'Before · EvaporateJS' }).getAttribute('aria-current'), 'page');
+  assert.equal(await nav.getByRole('link', { name: 'After · Sublimate' }).getAttribute('href'), '/a/sublimate/?scenario=success');
+  for (const { id, label } of catalog) {
+    const link = nav.getByRole('link', { name: 'After · ' + label, exact: true });
+    await link.waitFor();
+    assert.equal(await link.getAttribute('href'), '/a/sublimate/?scenario=success&implementation=' + id);
+  }
+});
