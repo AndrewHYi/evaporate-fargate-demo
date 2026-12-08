@@ -1,0 +1,56 @@
+{
+  "environment": "commercial AWS",
+  "region": "us-east-2",
+  "run": "47966240822-1",
+  "revisions": {
+    "parent": "ea84b54936548c60a9b927b9df357213b0adbe7c",
+    "evaporate": "155c7c9f8af8b86d15472721746bd65965d1bb79",
+    "sublimate": "e829c74d73dce6e0bd41118017b630fbcfc1da05",
+    "library": "e6782b503b842f99d9c0de0804e744e744e050f7"
+  },
+  "scenario": "control",
+  "outcome": "complete",
+  "uploadPromise": "resolved",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 2,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 3,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 4,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 5,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 6,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "configurationTask": "A",
+  "downloadedBytes": 37748736,
+  "downloadedSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a",
+  "fixtureSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a"
+}
