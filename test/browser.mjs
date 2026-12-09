@@ -266,6 +266,8 @@ if (!record) test('Before navigation labels each registered uploader as After', 
   await page.goto(origin + '/a/evaporate/?scenario=cross');
 
   const nav = page.getByRole('navigation', { name: 'Demo apps' });
+  const gallery = nav.getByRole('link', { name: 'Candidate implementations', exact: true });
+  assert.equal(await gallery.getAttribute('href'), 'https://andrewyi.xyz/nr-fargate-lb-sign-research/candidates.html');
   assert.equal(await nav.getByRole('link', { name: 'Before · EvaporateJS' }).getAttribute('aria-current'), 'page');
   assert.equal(await nav.getByRole('link', { name: 'After · Sublimate' }).getAttribute('href'), '/a/sublimate/?scenario=success');
   for (const { id, label } of catalog) {
