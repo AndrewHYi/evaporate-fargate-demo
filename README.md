@@ -4,6 +4,8 @@
 
 The **After** links open uploaders that use a complete URL from each signing task. Choose **After · Sublimate** for the reference implementation or a registered alternative such as **After · Ferrumist** to upload the same test image.
 
+The two servers are copies of the same app. Each has its own temporary ID and can give the browser permission to upload. In the logs the first server is task A and the second is task B.
+
 This Vue app runs stock `evaporate@2.1.4` against a 36 MiB BMP test card in two configurations. The preview displays the browser File before any upload. Its six numbered color bands correspond to the six parts. It tests the credential mismatch described in [EvaporateJS issue 468](https://github.com/TTLabs/EvaporateJS/issues/468).
 
 | Scenario | Browser configuration | Signer | Expected result |
@@ -17,9 +19,9 @@ The page compares the task headers on the configuration and signing responses. I
 
 ## Inspect an upload
 
-The source file, `vapor-test-card.bmp`, is a 4096 × 3071 image. Select a tile under **Image file bytes** to inspect the start of that part. The 32 × 8 image uses one grayscale pixel per byte from the first 256 bytes. The hex row shows the first 16 bytes and their starting offset. The preview, byte inspector and uploader read the same browser File. The first two bytes, `42 4d`, identify a BMP.
+The source file, `vapor-test-card.bmp`, is a 4096 × 3071 image. Select a tile under **File parts** to inspect the start of that part. The 32 × 8 image uses one grayscale pixel per byte from the first 256 bytes. The hex row shows the first 16 bytes and their starting offset. The preview, byte inspector and uploader read the same browser File. The first two bytes, `42 4d`, identify a BMP.
 
-Click **Upload test image** to start a fresh **Developer trace**. Elapsed times begin at the click. Follow the task that returned each signature, the S3 PUT status for each part, and the upload promise outcome. In the cross-task scenario, look for the part 6 signature from B, S3’s rejection and the subsequent multipart abort.
+Click **Upload test image** to start a fresh **Request log**. Elapsed times begin at the click. Follow the task that returned each signature, the S3 PUT status for each part, and the upload promise outcome. In the cross-task scenario, look for the part 6 signature from B, S3’s rejection and the subsequent multipart abort.
 
 After a successful control upload, select **Open uploaded image in S3** to view the stored image in a new tab. The private object keeps its run-scoped `fixture.bin` key. The session-bound endpoint verifies its completed size with S3 and issues a direct read link valid for up to 15 minutes. S3 serves the file inline as `image/bmp` with its original filename. The SHA-256 of this test card is `0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b`. Earlier recordings retain the fixture bytes captured in their respective revisions.
 
@@ -38,6 +40,6 @@ npm run test:browser
 
 ## Run in the proof stack
 
-Build with `npm run build` and start with `npm start`. Each task needs `TASK_ID` (`A` or `B`), `S3_BUCKET`, `AWS_REGION` and `RUN_ID`. The default port is 3000 and `GET /healthz` is the load balancer health check. Both tasks use a private bucket, temporary task-role credentials and the deployment’s internal ALB. Open `/a/evaporate/` and click **Upload test image** for the mixed-task run. Select **Stay on task A** for the control. [Deployment and teardown](https://github.com/AndrewHYi/nr-fargate-lb-sign-research)
+Build with `npm run build` and start with `npm start`. Each task needs `TASK_ID` (`A` or `B`), `S3_BUCKET`, `AWS_REGION` and `RUN_ID`. The default port is 3000 and `GET /healthz` is the load balancer health check. Both tasks use a private bucket, temporary task-role credentials and the deployment’s internal ALB. Open `/a/evaporate/` and click **Upload test image** for the mixed-task run. Select **One server signs every part** for the control. [Deployment and teardown](https://github.com/AndrewHYi/nr-fargate-lb-sign-research)
 
 Each config response grants a temporary proof session for a server-generated object key under `runs/<run>/<scenario>/<uuid>/fixture.bin`. The signer reconstructs the canonical request for that key, the regional S3 host, a fresh timestamp, the configured session token and an allowed multipart operation. It checks each part’s expected Content-MD5 and verifies completion against S3’s part list. The browser needs the temporary access key ID and session token for stock Evaporate. Secret access keys stay on the tasks. Request bodies, signatures and credentials are excluded from application logs and recordings.

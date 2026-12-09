@@ -18,8 +18,8 @@ function operation(method, query) {
 }
 
 mount({ name: 'Evaporate', scenarios: {
-  cross: { title: 'Switch to task B for part 6', description: 'The load balancer routes parts 1–5 to signer A and part 6 to signer B. The browser keeps task A’s credentials.' },
-  control: { title: 'Stay on task A', description: 'The load balancer sends configuration and all six part signing requests to task A.' },
+  cross: { title: 'A different server signs the last part', description: 'A busy app can spread requests across two servers. Either server can give your browser permission to upload. On the last part, the original uploader uses an ID from the first server with a signature from the second. Storage rejects that part.' },
+  control: { title: 'One server signs every part', description: 'The same server gives the browser its ID and signs all six parts. The ID and signature match, so storage accepts the whole image.' },
 }, upload: async ({ config, scenario, proof, file, accepted, signed, failure, trace }) => {
   const signers = new Map();
   const attempted = new Set();

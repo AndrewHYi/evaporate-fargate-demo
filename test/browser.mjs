@@ -229,9 +229,9 @@ for (const scenario of ['control', 'cross']) test('stock Evaporate via Chromium 
   const firstParts = Array.from({ length: PART_COUNT - 1 }, (_, i) => 'part-' + (i + 1) + '-A');
   assert.deepEqual(operations, ['start', ...firstParts, 'part-' + PART_COUNT + '-' + lastSigner, completed ? 'complete' : 'abort']);
   assert.equal(await page.getByTestId('progress').getAttribute('value'), completed ? '100' : '83');
-  assert.equal(await page.getByTestId('credentials').textContent(), 'Browser credentials: task A · Part 6 signer: task ' + lastSigner);
+  assert.equal(await page.getByTestId('credentials').textContent(), 'The browser got its ID from the first server. The ' + (completed ? 'first' : 'second') + ' server signed part 6.');
   assert.equal(await page.getByTestId('routing').textContent(),
-    completed ? 'Credentials match for part 6' : 'Load balancer credential mismatch');
+    completed ? 'The ID and signature match' : 'The ID and signature came from different servers');
   if (!completed) {
     assert.ok(result.events.some(e => e.type === 's3-error' && e.partNumber === PART_COUNT &&
       e.code === 'SignatureDoesNotMatch' && e.status === 403 && e.task === 'B'));
