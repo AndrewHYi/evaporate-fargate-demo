@@ -1,5 +1,5 @@
 import { createApp, h, reactive } from 'vue';
-import { fixtureInspector } from './inspector.js';
+import { fixtureInspector, serverName } from './inspector.js';
 import { startTrace } from './trace.js';
 import { fixtureFile, HEIGHT, PART_COUNT, WIDTH } from '../fixture.js';
 
@@ -88,7 +88,7 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
       for (const number of event.partNumbers) assignments.get(event.task).add(number);
     }
     const signedParts = [...assignments].map(([task, numbers]) =>
-      'Task ' + task + ' · ' + [...numbers].sort((a, b) => a - b).join(', '));
+      serverName(task) + ' · ' + [...numbers].sort((a, b) => a - b).join(', '));
     const signer = proof.events.findLast(e => e.type === 'signed' && e.partNumbers.includes(PART_COUNT))?.task;
     const compared = proof.configTask && signer;
     const mismatch = compared && proof.configTask !== signer;
@@ -98,10 +98,12 @@ export function mount({ name, scenarios, upload, allowCancel = false }) {
         h('p', scenarios[scenario].description)]),
       h('section', { class: ['routing', { mismatch }], 'aria-label': 'Load balancer routing' }, [
         h('h2', { 'data-testid': 'routing' }, compared
-          ? (mismatch ? 'Load balancer credential mismatch' : 'Credentials match for part 6')
-          : 'Load balancer credential check'),
-        h('p', { 'data-testid': 'credentials' }, 'Browser credentials: ' + (proof.configTask ? 'task ' + proof.configTask : '—') +
-          ' · Part 6 signer: ' + (signer ? 'task ' + signer : '—')),
+          ? (mismatch ? 'The ID and signature came from different servers' : 'The ID and signature match')
+          : 'Who signed the upload?'),
+        h('p', { 'data-testid': 'credentials' }, proof.configTask
+          ? 'The browser got its ID from the ' + serverName(proof.configTask).toLowerCase() + '.' +
+            (signer ? ' The ' + serverName(signer).toLowerCase() + ' signed part 6.' : '')
+          : 'Start the upload to see which server signs each part.'),
         state.message && h('p', { role: 'status' }, state.message),
       ]),
       h('label', { for: 'scenario' }, 'Scenario'),

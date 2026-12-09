@@ -1,6 +1,8 @@
 import { computed, h, ref, shallowRef, watch } from 'vue';
 import { PART_COUNT, PART_SIZE } from '../fixture.js';
 
+export const serverName = task => task === 'A' ? 'First server' : 'Second server';
+
 const SAMPLE_WIDTH = 32;
 const SAMPLE_HEIGHT = 8;
 const SAMPLE_SIZE = SAMPLE_WIDTH * SAMPLE_HEIGHT;
@@ -68,7 +70,7 @@ const BytePreview = {
         h('h2', { id: 'byte-preview-title' }, 'Image file bytes'),
         h('p', { class: 'inspector-hint' }, 'Each tile shows the first 256 bytes of a part from the source image file. Lighter pixels represent larger byte values.'),
         sample ? h('div', [
-          h('div', { class: 'part-tiles', role: 'group', 'aria-label': 'Inspect a fixture part' },
+          h('div', { class: 'part-tiles', role: 'group', 'aria-label': 'Inspect a file part' },
             samples.value.map((bytes, index) => h('button', {
               class: 'part-tile', type: 'button', key: index, 'aria-pressed': index === selected.value,
               'aria-label': 'Part ' + (index + 1), 'aria-describedby': 'part-state-' + index,
@@ -83,7 +85,7 @@ const BytePreview = {
             h('code', { class: 'hex-values', 'data-testid': 'hex-sample' },
               Array.from(sample.subarray(0, 16), byte => hex(byte)).join(' ')),
           ]),
-        ]) : h('p', { class: 'inspector-hint' }, readError.value ? 'The fixture bytes could not be read.' : 'Reading fixture bytes…'),
+        ]) : h('p', { class: 'inspector-hint' }, readError.value ? 'Could not read the file.' : 'Reading file…'),
       ]);
     };
   },
@@ -100,7 +102,7 @@ const DeveloperTrace = {
     }, { flush: 'post' });
 
     return () => h('section', { class: 'developer-trace', 'aria-labelledby': 'trace-title' }, [
-      h('div', { class: 'trace-heading' }, [h('h2', { id: 'trace-title' }, 'Developer trace'),
+      h('div', { class: 'trace-heading' }, [h('h2', { id: 'trace-title' }, 'Request log'),
         h('span', props.rows.length + (props.rows.length === 1 ? ' event' : ' events'))]),
       props.rows.length ? h('div', { ref: viewport, class: 'trace-scroll', role: 'region',
         'aria-label': 'Chronological upload events', tabindex: 0,
@@ -110,7 +112,7 @@ const DeveloperTrace = {
         h('tbody', props.rows.map((row, index) => h('tr', { key: index }, [
           h('td', { class: 'trace-time' }, row.elapsedMs + ' ms'), h('td', row.action),
           h('td', { class: 'trace-details' }, [
-            row.task && h('span', 'Task ' + row.task), row.part && h('span', 'Part ' + row.part),
+            row.task && h('span', serverName(row.task)), row.part && h('span', 'Part ' + row.part),
             row.status && h('span', { class: ['trace-status', { 'http-error': row.status >= 400 }] }, 'HTTP ' + row.status),
             row.code && h('code', row.code),
             row.requestId && h('details', { class: 'request-id' }, [
